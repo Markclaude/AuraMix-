@@ -17,11 +17,38 @@ jobs:
           cd "$DIR"
           python3 -c '
           import glob, re
+
+          def strip_block(text, keyword):
+              idx = text.find(keyword)
+              while idx != -1:
+                  brace_start = text.find("{", idx)
+                  if brace_start == -1:
+                      break
+                  depth = 0
+                  end = brace_start
+                  while end < len(text):
+                      if text[end] == "{":
+                          depth += 1
+                      elif text[end] == "}":
+                          depth -= 1
+                          if depth == 0:
+                              break
+                      end += 1
+                  line_start = text.rfind("\n", 0, idx) + 1
+                  line_end = text.find("\n", end)
+                  if line_end == -1:
+                      line_end = len(text)
+                  text = text[:line_start] + text[line_end + 1:]
+                  idx = text.find(keyword)
+              return text
+
           for p in glob.glob("**/app/build.gradle*", recursive=True):
-              s = open(p).read()
-              s = re.sub(r"signingConfigs\s*\{[\s\S]*?\n\s*\}", "", s)
-              s = re.sub(r"^.*signingConfig.*$", "", s, flags=re.M)
-              open(p, "w").write(s)
+              with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                  s = f.read()
+              s = strip_block(s, "signingConfigs")
+              s = re.sub(r"^.*(signingConfig|storeFile|storePassword|keyAlias|keyPassword|storeType|keyStore).*$", "", s, flags=re.M)
+              with open(p, "w", encoding="utf-8") as f:
+                  f.write(s)
           '
           gradle assembleDebug --stacktrace --no-configuration-cache
       - uses: actions/upload-artifact@v4
