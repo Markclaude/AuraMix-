@@ -18,35 +18,40 @@ jobs:
           python3 -c '
           import glob, re
 
-          def strip_block(text, keyword):
-              idx = text.find(keyword)
-              while idx != -1:
-                  brace_start = text.find("{", idx)
-                  if brace_start == -1:
+          def clear_block_body(text, keyword):
+              pos = 0
+              while True:
+                  m = re.search(r"\b" + re.escape(keyword) + r"\b", text[pos:])
+                  if not m:
+                      break
+                  start = pos + m.start()
+                  brace_open = text.find("{", pos + m.end())
+                  if brace_open == -1:
                       break
                   depth = 0
-                  end = brace_start
-                  while end < len(text):
-                      if text[end] == "{":
+                  i = brace_open
+                  brace_close = -1
+                  while i < len(text):
+                      if text[i] == "{":
                           depth += 1
-                      elif text[end] == "}":
+                      elif text[i] == "}":
                           depth -= 1
                           if depth == 0:
+                              brace_close = i
                               break
-                      end += 1
-                  line_start = text.rfind("\n", 0, idx) + 1
-                  line_end = text.find("\n", end)
-                  if line_end == -1:
-                      line_end = len(text)
-                  text = text[:line_start] + text[line_end + 1:]
-                  idx = text.find(keyword)
+                      i += 1
+                  if brace_close == -1:
+                      break
+                  text = text[:brace_open] + "{}" + text[brace_close + 1:]
+                  pos = brace_open + 2
               return text
 
           for p in glob.glob("**/app/build.gradle*", recursive=True):
               with open(p, "r", encoding="utf-8", errors="ignore") as f:
                   s = f.read()
-              s = strip_block(s, "signingConfigs")
-              s = re.sub(r"^.*(signingConfig|storeFile|storePassword|keyAlias|keyPassword|storeType|keyStore).*$", "", s, flags=re.M)
+              s = clear_block_body(s, "signingConfigs")
+              s = re.sub(r"^.*signingConfig\s*=.*$", "// signingConfig stripped", s, flags=re.M)
+              s = re.sub(r"^.*(storeFile|storePassword|keyAlias|keyPassword)\s*=.*$", "// signing prop stripped", s, flags=re.M)
               with open(p, "w", encoding="utf-8") as f:
                   f.write(s)
           '
